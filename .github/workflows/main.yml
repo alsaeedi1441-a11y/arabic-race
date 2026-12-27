@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build APK - Taallam Wa Istamtia
 
 on:
   workflow_dispatch:
@@ -9,25 +9,47 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Unzip Unified Project
+        run: |
+          mkdir -p app_build
+          unzip -q -o TaallamWaIstamtia_PhoneAPK_Builder.zip -d app_build
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Unzip App & Bundle Offline JS
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Generate 144 Tracing Audio Clips & Run Strict Gender Audit
+        working-directory: app_build
         run: |
-          unzip -o *.zip
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet edge-tts
+          python3 tools/generate_tracing_audio.py
+          python3 tools/verify_audio_audit.py
+
+      - name: Bundle Offline JS Libraries
+        working-directory: app_build
+        run: |
           mkdir -p www/js
           curl -sSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/js/three.min.js
           curl -sSL https://cdn.tailwindcss.com/3.4.17 -o www/js/tailwind.min.js
 
-      - name: Build Android APK
+      - name: Install Capacitor & Build Android APK
+        working-directory: app_build
         run: |
           npm install
           npx cap add android
@@ -37,8 +59,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload Ready-to-Install APK
         uses: actions/upload-artifact@v4
         with:
-          name: ArabicLettersRace-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: TaallamWaIstamtia-APK
+          path: app_build/android/app/build/outputs/apk/debug/app-debug.apk
