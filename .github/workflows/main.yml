@@ -1,4 +1,4 @@
-name: Build APK - Taallam Wa Istamtia
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -12,18 +12,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip Unified Project
+      - name: Unpack ZIP if uploaded as archive
         run: |
-          mkdir -p app_build
-                   ZIP_FILE=$(ls -1 *.zip | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
-          unzip -q -o "$ZIP_FILE" -d app_build
-
+          if [ ! -f "package.json" ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unpacking $ZIP_FILE..."
+              unzip -o "$ZIP_FILE"
+            fi
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -31,39 +38,46 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Generate 144 Tracing Audio Clips & Run Strict Gender Audit
-        working-directory: app_build
+      - name: Install ffmpeg and edge-tts
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          pip install --quiet edge-tts
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+          pip install --no-cache-dir edge-tts
+
+      - name: Generate 72 unique Tracing Arabic offline audio clips
+        run: |
           python3 tools/generate_tracing_audio.py
+
+      - name: Strict Audio Audit (578 unique .ogg clips, 0 missing, 0 duplicates)
+        run: |
           python3 tools/verify_audio_audit.py
 
-      - name: Bundle Offline JS Libraries
-        working-directory: app_build
+      - name: Ensure Offline JS Libraries (Three.js + Tailwind)
         run: |
           mkdir -p www/js
-          curl -sSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/js/three.min.js
-          curl -sSL https://cdn.tailwindcss.com/3.4.17 -o www/js/tailwind.min.js
+          if [ ! -f www/js/three.min.js ]; then
+            curl -sSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/js/three.min.js
+          fi
+          if [ ! -f www/js/tailwind.min.js ]; then
+            curl -sSL https://cdn.tailwindcss.com/3.4.17 -o www/js/tailwind.min.js
+          fi
 
-      - name: Install Capacitor & Build Android APK
-        working-directory: app_build
+      - name: Install Capacitor & Add Android Platform
         run: |
           npm install
+          rm -rf android
           npx cap add android
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensor"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+
+      - name: Build Debug APK
+        run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload Ready-to-Install APK
         uses: actions/upload-artifact@v4
         with:
-          name: TaallamWaIstamtia-APK
-          path: app_build/android/app/build/outputs/apk/debug/app-debug.apk
+          name: ArabicLettersRace-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
