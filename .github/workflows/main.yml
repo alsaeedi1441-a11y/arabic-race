@@ -15,7 +15,10 @@ jobs:
       - name: Unzip Unified Project
         run: |
           mkdir -p app_build
-          unzip -q -o TaallamWaIstamtia_PhoneAPK_Builder.zip -d app_build
+                   ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          echo "Using ZIP: $ZIP_FILE"
+          unzip -q -o "$ZIP_FILE" -d app_build
+
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
